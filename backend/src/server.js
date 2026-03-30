@@ -144,10 +144,27 @@ function startTrackingWallet(wallet) {
       });
 
       if (!tx) return;
+const parsedBuy = detectBuy(tx, wallet);
 
-      console.log("📦 FULL TX RECEIVED");
+if (!parsedBuy) {
+  console.log("⏭️ Not a buy");
+  return;
+}
 
-      // We will detect BUY in next step
+console.log("✅ BUY DETECTED:", parsedBuy);
+
+const current = getBuyHistory();
+const alreadyExists = current.some((item) => item.id === parsedBuy.id);
+
+if (alreadyExists) {
+  console.log("♻️ Duplicate buy ignored");
+  return;
+}
+
+const next = [parsedBuy, ...current].slice(0, MAX_HISTORY);
+saveBuyHistory(next);
+
+io.emit("buy:new", parsedBuy);
     } catch (err) {
       console.error("❌ WS error:", err.message);
     }
