@@ -58,6 +58,75 @@ const connection = new Connection(
 // Store active listeners
 const activeSubscriptions = new Map();
 
+function detectBuy(tx, wallet) {
+  try {
+    const meta = tx?.meta;
+    const message = tx?.transaction?.message;
+
+    if (!meta || !message) return null;
+
+    // Find wallet index in account keys
+    const walletIndex = message.accountKeys.findIndex((keyObj) => {
+      const key = keyObj?.pubkey ? keyObj.pubkey.toString() : keyObj.toString();
+      return key === wallet;
+    });
+
+    if (walletIndex === -1) return null;
+
+    // SOL spent by wallet
+    const preBalance = meta.preBalances?.[walletIndex] || 0;
+    const postBalance = meta.postBalances?.[walletIndex] || 0;
+    const solSpent = (preBalance - postBalance) / 1e9;
+
+    // Ignore if wallet did not spend meaningful SOL
+    if (solSpent <= 0.000001) return null;
+
+    let tokenReceived = null;
+
+    // Check token balances after tx
+    const postTokenBalances = meta.postTokenBalances || [];
+    const preTokenBalances = meta.preTokenBalances || [];
+
+    for (const postToken of postTokenBalances) {
+      if (postToken.owner !== wallet) continue;
+
+      const matchingPre = preTokenBalances.find(
+        (preToken) =>
+          preToken.owner === wallet &&
+          preToken.mint === postToken.mint &&
+          preToken.accountIndex === postToken.accountIndex
+      );
+
+      const postAmount = Number(postToken.uiTokenAmount?.uiAmount || 0);
+      const preAmount = Number(matchingPre?.uiTokenAmount?.uiAmount || 0);
+      const receivedAmount = postAmount - preAmount;
+
+      if (receivedAmount > 0) {
+        tokenReceived = {
+          mint: postToken.mint,
+          amount: receivedAmount,
+        };
+        break;
+      }
+    }
+
+    if (!tokenReceived) return null;
+
+    return {
+      id: tx.transaction.signatures[0],
+      wallet,
+      tokenAddress: tokenReceived.mint,
+      amount: tokenReceived.amount,
+      solSpent,
+      timestamp: new Date().toISOString(),
+      chartUrl: `https://dexscreener.com/solana/${tokenReceived.mint}`,
+    };
+  } catch (error) {
+    console.error("detectBuy error:", error.message);
+    return null;
+  }
+}
+
 // Start tracking a wallet
 function startTrackingWallet(wallet) {
   if (activeSubscriptions.has(wallet)) return;
