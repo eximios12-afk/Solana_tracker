@@ -49,6 +49,44 @@ const io = new SocketIOServer(server, {
   },
 });
 
+// 🔥 Solana WebSocket connection
+const connection = new Connection(
+  "https://api.mainnet-beta.solana.com",
+  "confirmed"
+);
+
+// Store active listeners
+const activeSubscriptions = new Map();
+
+// Start tracking a wallet
+function startTrackingWallet(wallet) {
+  if (activeSubscriptions.has(wallet)) return;
+
+  console.log("👀 Start tracking:", wallet);
+
+  const pubkey = new PublicKey(wallet);
+
+  const subId = connection.onLogs(pubkey, async (logInfo) => {
+    try {
+      console.log("🔥 TX DETECTED:", logInfo.signature);
+
+      const tx = await connection.getParsedTransaction(logInfo.signature, {
+        maxSupportedTransactionVersion: 0,
+      });
+
+      if (!tx) return;
+
+      console.log("📦 FULL TX RECEIVED");
+
+      // We will detect BUY in next step
+    } catch (err) {
+      console.error("❌ WS error:", err.message);
+    }
+  });
+
+  activeSubscriptions.set(wallet, subId);
+}
+
 app.use(cors({ origin: CLIENT_ORIGIN }));
 app.use(express.json({ limit: '2mb' }));
 
