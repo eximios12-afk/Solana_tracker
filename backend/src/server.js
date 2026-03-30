@@ -150,7 +150,28 @@ if (!parsedBuy) {
   console.log("⏭️ Not a buy");
   return;
 }
+const parsedBuy = detectBuy(tx, wallet);
 
+if (!parsedBuy) {
+  console.log("⏭️ Not a buy");
+  return;
+}
+
+console.log("✅ BUY DETECTED:", parsedBuy);
+
+const current = getBuyHistory();
+const alreadyExists = current.some((item) => item.id === parsedBuy.id);
+
+if (alreadyExists) {
+  console.log("♻️ Duplicate buy ignored");
+  return;
+}
+
+const next = [parsedBuy, ...current].slice(0, MAX_HISTORY);
+saveBuyHistory(next);
+
+io.emit("buy:new", parsedBuy);
+      
 console.log("✅ BUY DETECTED:", parsedBuy);
 
 const current = getBuyHistory();
@@ -394,6 +415,8 @@ app.post('/webhook', async (req, res) => {
     return res.status(500).json({ error: 'Webhook processing failed.' });
   }
 });
+
+startTrackingWallet("DoAsxPQgiyAxyaJNvpAAUb2ups6rbJRdYrCPyWxwRxBb");
 
 server.listen(PORT, () => {
   console.log(`Backend running on http://localhost:${PORT}`);
